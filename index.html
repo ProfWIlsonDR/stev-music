@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>STEV-MUSIC // OFFLINE TERMINAL</title>
+    <style>
+        /* === THEMES === */
+        :root {
+            
+            --theme-amber: #ffb300;
+            --theme-amber-dim: #7a5600;
+            
+            
+            --theme-green: #1fff0f;
+            --theme-green-dim: #0d6e06;
+
+            
+            --theme-cyan: #00eeff;
+            --theme-cyan-dim: #006870;
+
+            
+            --primary: var(--theme-amber);
+            --primary-dim: var(--theme-amber-dim);
+            --bg-dark: #0a0806;
+            --bg-panel: #14100a;
+            --border-style: 2px solid var(--primary);
+        }
+
+        body[data-theme="green"] {
+            --primary: var(--theme-green);
+            --primary-dim: var(--theme-green-dim);
+            --bg-dark: #020a02;
+            --bg-panel: #051405;
+        }
+
+        body[data-theme="cyan"] {
+            --primary: var(--theme-cyan);
+            --primary-dim: var(--theme-cyan-dim);
+            --bg-dark: #00080a;
+            --bg-panel: #001014;
+        }
+
+        /* === CORE STYLING === */
+        body {
+            background-color: var(--bg-dark);
+            color: var(--primary);
+            font-family: 'Courier New', Courier, monospace;
+            margin: 0;
+            padding: 40px;
+            display: flex;
+            justify-content: center;
+            overflow: hidden;
+            transition: background-color 0.3s;
+        }
+
+        
+        .scanlines {
+            position: fixed;
+            top: 0; left: 0; width: 100vw; height: 100vh;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), 
+                        linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06));
+            background-size: 100% 4px, 3px 100%;
+            pointer-events: none;
+            z-index: 999;
+        }
+
+        .crt-flicker {
+            animation: flicker 0.15s infinite;
+        }
+
+        @keyframes flicker {
+            0% { opacity: 0.95; }
+            50% { opacity: 1; }
+            100% { opacity: 0.98; }
+        }
+
+        /* === LAYOUT === */
+        .terminal-container {
+            background-color: var(--bg-panel);
+            border: var(--border-style);
+            border-radius: 8px;
+            width: 100%;
+            max-width: 650px;
+            padding: 25px;
+            box-shadow: 0 0 20px rgba(0, 0, 0, 0.5);
+            position: relative;
+            z-index: 10;
+        }
+
+        #boot-screen {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background-color: var(--bg-panel);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 50;
+            cursor: pointer;
+            text-align: center;
+        }
+
+        #init-btn { margin-top: 20px; }
+
+        .header {
+            text-align: center;
+            border-bottom: 1px dashed var(--primary);
+            padding-bottom: 15px;
+            margin-bottom: 20px;
+            letter-spacing: 2px;
+        }
+
+        /* === SYSTEM LOG === */
+        .sys-log {
+            height: 50px;
+            border: 1px solid var(--primary-dim);
+            background: rgba(0,0,0,0.5);
+            margin-bottom: 20px;
+            padding: 8px;
+            font-size: 0.8rem;
+            overflow-y: hidden;
+            color: var(--primary);
+            display: flex;
+            flex-direction: column-reverse;
+        }
+        .log-entry { margin: 2px 0; opacity: 0.8; }
+
+        /* === PLAYER UI === */
+        .now-playing-wrapper {
+            display: flex;
+            justify-content: space-between;
+            align-items: end;
+            margin-bottom: 10px;
+        }
+
+        .now-playing {
+            font-size: 1.2rem;
+            font-weight: bold;
+            text-transform: uppercase;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 70%;
+        }
+
+        #visualizer {
+            font-size: 0.8rem;
+            letter-spacing: -1px;
+        }
+
+        .time-display { display: flex; justify-content: space-between; font-size: 0.9rem; margin-bottom: 5px; }
+        .progress-container { background-color: rgba(0,0,0,0.5); border: 1px solid var(--primary); height: 15px; width: 100%; cursor: pointer; margin-bottom: 15px; }
+        .progress-bar { background-color: var(--primary); height: 100%; width: 0%; }
+
+        /* === CONTROLS === */
+        .controls-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 25px;
+            flex-wrap: wrap;
+            gap: 15px;
+        }
+
+        .btn-group button {
+            background: transparent; color: var(--primary); border: 1px solid var(--primary);
+            padding: 8px 12px; font-family: inherit; font-weight: bold; cursor: pointer; transition: 0.2s;
+        }
+        .btn-group button:hover, .btn-active { background: var(--primary) !important; color: var(--bg-dark) !important; }
+
+        .vol-group { display: flex; align-items: center; gap: 10px; font-size: 0.9rem;}
+        input[type=range] { accent-color: var(--primary); width: 80px; cursor: pointer; background: transparent;}
+        #theme-btn { background: transparent; color: var(--primary); border: 1px dashed var(--primary); padding: 5px 10px; font-family: inherit; cursor: pointer;}
+        #theme-btn:hover { background: var(--primary); color: var(--bg-dark); }
+
+        /* === QUEUE === */
+        .queue-header { display: flex; justify-content: space-between; border-top: 1px dashed var(--primary); padding-top: 15px; margin-bottom: 10px; }
+        #search-bar { background: transparent; border: 1px solid var(--primary-dim); color: var(--primary); font-family: inherit; padding: 5px; width: 50%; outline: none;}
+        #search-bar:focus { border-color: var(--primary); }
+
+        .queue-list { list-style: none; padding: 0; margin: 0; max-height: 200px; overflow-y: auto; }
+        .queue-item { padding: 8px; border-bottom: 1px solid var(--primary-dim); cursor: pointer; font-size: 0.95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;}
+        .queue-item:hover { background-color: rgba(255, 255, 255, 0.05); }
+        .active-track { background-color: var(--primary); color: var(--bg-dark); font-weight: bold; }
+        
+        /* Drag and Drop States */
+        .queue-item.dragging {
+            opacity: 0.4;
+            background-color: var(--primary);
+            color: var(--bg-dark);
+        }
+        .queue-item.drag-over {
+            border-top: 2px solid var(--primary);
+            padding-top: 6px;
+        }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: var(--bg-panel); border-left: 1px solid var(--primary-dim); }
+        ::-webkit-scrollbar-thumb { background: var(--primary); }
+    </style>
+</head>
+<body class="crt-flicker">
+
+<div class="scanlines"></div>
+
+<div class="terminal-container">
+    
+    <div id="boot-screen">
+        <h3>ROBCO INDUSTRIES UNIFIED OPERATING SYSTEM</h3>
+        <p>COPYRIGHT 2075-2077 ROBCO INDUSTRIES</p>
+        <p>- Server 1 -</p>
+        <button id="init-btn" class="btn-group button">> INITIALIZE AUDIO_CORE <</button>
+    </div>
+
+    <div class="header">
+        <h2>[ STEV-MUSIC // SYS_CORE ]</h2>
+    </div>
+
+    <div class="sys-log" id="sys-log">
+        <div class="log-entry">> WAITING FOR KERNEL INIT...</div>
+    </div>
+
+    <div class="now-playing-wrapper">
+        <div class="now-playing" id="track-title">AWAITING CONNECTION...</div>
+        <div id="visualizer">[||      ]</div>
+    </div>
+    
+    <div class="time-display">
+        <span id="current-time">0:00</span>
+        <span id="total-time">0:00</span>
+    </div>
+
+    <div class="progress-container" id="progress-container">
+        <div class="progress-bar" id="progress-bar"></div>
+    </div>
+
+    <div class="controls-row">
+        <div class="btn-group">
+            <button id="shuf-btn">SHUF</button>
+            <button id="prev-btn">&lt;&lt;</button>
+            <button id="play-btn">PLAY</button>
+            <button id="next-btn">&gt;&gt;</button>
+            <button id="loop-btn">LOOP</button>
+        </div>
+        <div class="vol-group">
+            <button id="theme-btn">CLR: AMB</button>
+            VOL <input type="range" id="vol-slider" min="0" max="1" step="0.05" value="1">
+        </div>
+    </div>
+
+    <div class="queue-container">
+        <div class="queue-header">
+            <b>// LOCAL_DB</b>
+            <input type="text" id="search-bar" placeholder="> FILTER_DIR...">
+        </div>
+        <ul class="queue-list" id="queue-list"></ul>
+    </div>
+</div>
+
+<audio id="audio-engine" crossorigin="anonymous"></audio>
+
+<script>
+    /* === SYSTEM VARS === */
+    let playlist = [];
+    let originalPlaylist = [];
+    let trackIndex = parseInt(localStorage.getItem('stev_last_track')) || 0;
+    let isPlaying = false;
+    let isShuffle = false;
+    let isLooping = false;
+    let dragStartIndex;
+
+    // DOM Elements
+    const audio = document.getElementById("audio-engine");
+    const playBtn = document.getElementById("play-btn");
+    const prevBtn = document.getElementById("prev-btn");
+    const nextBtn = document.getElementById("next-btn");
+    const shufBtn = document.getElementById("shuf-btn");
+    const loopBtn = document.getElementById("loop-btn");
+    const volSlider = document.getElementById("vol-slider");
+    const searchBar = document.getElementById("search-bar");
+    const title = document.getElementById("track-title");
+    const queueList = document.getElementById("queue-list");
+    const visualizerEl = document.getElementById("visualizer");
+    const bootScreen = document.getElementById("boot-screen");
+    const initBtn = document.getElementById("init-btn");
+    const sysLog = document.getElementById("sys-log");
+    const themeBtn = document.getElementById("theme-btn");
+
+    /* === UTILS: LOGGING & CLEANING === */
+    function logAction(msg) {
+        const entry = document.createElement("div");
+        entry.classList.add("log-entry");
+        entry.innerText = `> ${msg}`;
+        sysLog.prepend(entry);
+        if (sysLog.children.length > 4) sysLog.removeChild(sysLog.lastChild);
+    }
+
+    function cleanFileName(filename) {
+        return filename
+            .replace(/\.[^/.]+$/, "") 
+            .replace(/^\d+_?/, "") 
+            .replace(/_SpotiDost/ig, "") 
+            .replace(/_/g, " ") 
+            .toUpperCase();
+    }
+
+    function formatTime(sec) {
+        if (isNaN(sec)) return "0:00";
+        return `${Math.floor(sec / 60)}:${Math.floor(sec % 60).toString().padStart(2, '0')}`;
+    }
+
+    /* === THEME SWITCHER === */
+    const themes = ["amber", "green", "cyan"];
+    let currentThemeIndex = parseInt(localStorage.getItem("stev_theme")) || 0;
+
+    function applyTheme(index) {
+        document.body.setAttribute("data-theme", themes[index]);
+        themeBtn.innerText = `CLR: ${themes[index].substring(0,3).toUpperCase()}`;
+        localStorage.setItem("stev_theme", index);
+        logAction(`PHOSPHOR CALIBRATED: ${themes[index].toUpperCase()}`);
+    }
+
+    themeBtn.addEventListener("click", () => {
+        currentThemeIndex = (currentThemeIndex + 1) % themes.length;
+        applyTheme(currentThemeIndex);
+    });
+
+    /* === BOOT SEQUENCE & AUDIO CONTEXT === */
+    let audioCtx, analyser, dataArray;
+    
+    initBtn.addEventListener("click", async () => {
+        bootScreen.innerHTML = "<p>LOADING DATABASE...</p>";
+        
+        try {
+            const res = await fetch('playlist.json');
+            playlist = await res.json();
+            originalPlaylist = [...playlist];
+            logAction(`SYS_INIT: FOUND ${playlist.length} DATATAPES`);
+        } catch(e) {
+            bootScreen.innerHTML = "<p>ERROR: playlist.json NOT FOUND. Run build_db.js</p>";
+            return;
+        }
+
+        try {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            analyser = audioCtx.createAnalyser();
+            const source = audioCtx.createMediaElementSource(audio);
+            source.connect(analyser);
+            analyser.connect(audioCtx.destination);
+            analyser.fftSize = 32;
+            dataArray = new Uint8Array(analyser.frequencyBinCount);
+            drawVisualizer();
+        } catch(e) {
+            logAction("WARN: NO AUDIO CONTEXT (SERVER REQ)");
+        }
+
+        bootScreen.style.display = "none";
+        loadSettings();
+        if(trackIndex >= playlist.length) trackIndex = 0;
+        loadTrack(trackIndex, false);
+    });
+
+    /* === CORE LOGIC === */
+    function loadTrack(index, autoPlay = true) {
+        const songName = playlist[index];
+        const fileUrl = `music/${songName}`;
+        
+        audio.src = fileUrl;
+
+        const cleanName = cleanFileName(songName);
+        title.innerText = cleanName;
+        
+        localStorage.setItem('stev_last_track', index);
+        renderQueue();
+        updateMediaSession(cleanName);
+        logAction(`MOUNTING: ${cleanName.substring(0, 20)}...`);
+
+        if (autoPlay) playAudio();
+    }
+
+    function playAudio() {
+        if(audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+        audio.play();
+        isPlaying = true;
+        playBtn.innerText = "PAUS";
+        playBtn.classList.add("btn-active");
+        logAction("PLAYBACK RESUMED");
+    }
+
+    function pauseAudio() {
+        audio.pause();
+        isPlaying = false;
+        playBtn.innerText = "PLAY";
+        playBtn.classList.remove("btn-active");
+        logAction("PLAYBACK HALTED");
+    }
+
+    function playNext() {
+        trackIndex = (trackIndex + 1) % playlist.length;
+        loadTrack(trackIndex);
+    }
+
+    function playPrev() {
+        trackIndex = (trackIndex - 1 + playlist.length) % playlist.length;
+        loadTrack(trackIndex);
+    }
+
+    /* === UI CONTROLS & LISTENERS === */
+    playBtn.addEventListener("click", () => isPlaying ? pauseAudio() : playAudio());
+    nextBtn.addEventListener("click", playNext);
+    prevBtn.addEventListener("click", playPrev);
+
+    audio.addEventListener("timeupdate", () => {
+        document.getElementById("current-time").innerText = formatTime(audio.currentTime);
+        if (audio.duration) {
+            document.getElementById("progress-bar").style.width = `${(audio.currentTime / audio.duration) * 100}%`;
+            document.getElementById("total-time").innerText = formatTime(audio.duration);
+        }
+    });
+
+    document.getElementById("progress-container").addEventListener("click", (e) => {
+        audio.currentTime = (e.offsetX / e.currentTarget.clientWidth) * audio.duration;
+    });
+
+    audio.addEventListener("ended", playNext);
+
+    volSlider.addEventListener("input", (e) => {
+        audio.volume = e.target.value;
+        localStorage.setItem("stev_vol", e.target.value);
+    });
+
+    function loadSettings() {
+        applyTheme(currentThemeIndex);
+        const savedVol = localStorage.getItem("stev_vol");
+        if(savedVol !== null) {
+            audio.volume = savedVol;
+            volSlider.value = savedVol;
+        }
+    }
+
+    loopBtn.addEventListener("click", () => {
+        isLooping = !isLooping;
+        audio.loop = isLooping;
+        loopBtn.classList.toggle("btn-active");
+        logAction(`LOOP MODE: ${isLooping ? 'ENGAGED' : 'DISENGAGED'}`);
+    });
+
+    shufBtn.addEventListener("click", () => {
+        isShuffle = !isShuffle;
+        shufBtn.classList.toggle("btn-active");
+        
+        let currentTrack = playlist[trackIndex];
+
+        if(isShuffle) {
+            for (let i = playlist.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [playlist[i], playlist[j]] = [playlist[j], playlist[i]];
+            }
+            trackIndex = playlist.indexOf(currentTrack);
+            logAction("MEMORY ARRAY SHUFFLED");
+        } else {
+            playlist = [...originalPlaylist];
+            trackIndex = playlist.indexOf(currentTrack);
+            logAction("SEQUENTIAL ARRAY RESTORED");
+        }
+        renderQueue();
+    });
+
+    /* === QUEUE & SEARCH (WITH DRAG & DROP) === */
+    function renderQueue() {
+        queueList.innerHTML = "";
+        playlist.forEach((song, index) => {
+            const cleanName = cleanFileName(song);
+            const li = document.createElement("li");
+            
+            li.classList.add("queue-item");
+            li.setAttribute("draggable", "true");
+            li.setAttribute("data-index", index);
+            
+            li.innerText = index === trackIndex ? `> ${cleanName}` : `  ${cleanName}`;
+            if(index === trackIndex) li.classList.add("active-track");
+            
+            li.addEventListener("click", function() {
+                if (this.classList.contains("dragging")) return;
+                trackIndex = index;
+                loadTrack(trackIndex);
+            });
+
+            // Drag and Drop Event Listeners
+            li.addEventListener("dragstart", function() {
+                dragStartIndex = +this.getAttribute("data-index");
+                this.classList.add("dragging");
+            });
+            
+            li.addEventListener("dragover", function(e) {
+                e.preventDefault(); 
+            });
+            
+            li.addEventListener("dragenter", function() {
+                this.classList.add("drag-over");
+            });
+            
+            li.addEventListener("dragleave", function() {
+                this.classList.remove("drag-over");
+            });
+            
+            li.addEventListener("drop", function() {
+                this.classList.remove("drag-over");
+                const dragEndIndex = +this.getAttribute("data-index");
+                swapTracks(dragStartIndex, dragEndIndex);
+            });
+
+            queueList.appendChild(li);
+        });
+        filterQueue(); 
+    }
+
+    function swapTracks(fromIndex, toIndex) {
+        const track = playlist.splice(fromIndex, 1)[0];
+        playlist.splice(toIndex, 0, track);
+        
+        if (trackIndex === fromIndex) {
+            trackIndex = toIndex;
+        } else if (trackIndex > fromIndex && trackIndex <= toIndex) {
+            trackIndex--;
+        } else if (trackIndex < fromIndex && trackIndex >= toIndex) {
+            trackIndex++;
+        }
+        
+        logAction("QUEUE RECONFIGURED");
+        renderQueue();
+    }
+
+    searchBar.addEventListener("input", filterQueue);
+    
+    function filterQueue() {
+        const query = searchBar.value.toLowerCase();
+        const items = queueList.getElementsByTagName("li");
+        Array.from(items).forEach(item => {
+            const text = item.innerText.toLowerCase();
+            item.style.display = text.includes(query) ? "block" : "none";
+        });
+    }
+
+    /* === MEDIA SESSION API & VISUALIZER === */
+    function updateMediaSession(title) {
+        if ('mediaSession' in navigator) {
+            navigator.mediaSession.metadata = new MediaMetadata({ title: title, artist: "STEV-MUSIC // TERMINAL" });
+            navigator.mediaSession.setActionHandler('play', playAudio);
+            navigator.mediaSession.setActionHandler('pause', pauseAudio);
+            navigator.mediaSession.setActionHandler('previoustrack', playPrev);
+            navigator.mediaSession.setActionHandler('nexttrack', playNext);
+        }
+    }
+
+    function drawVisualizer() {
+        requestAnimationFrame(drawVisualizer);
+        if(!isPlaying || !analyser) {
+            visualizerEl.innerText = "[IDLE   ]";
+            return;
+        }
+        analyser.getByteFrequencyData(dataArray);
+        const chars = " .:|=#";
+        let str = "[";
+        for(let i=0; i<8; i++) {
+            const val = dataArray[i*2] / 255; 
+            const charIndex = Math.floor(val * (chars.length - 1));
+            str += chars[charIndex];
+        }
+        str += "]";
+        visualizerEl.innerText = str;
+    }
+</script>
+</body>
+</html>
