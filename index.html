@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>STEV-MUSIC // OFFLINE TERMINAL</title>
     <style>
-        /* === THEMES === */
+        
         :root {
             
             --theme-amber: #ffb300;
@@ -41,7 +41,7 @@
             --bg-panel: #001014;
         }
 
-        /* === CORE STYLING === */
+        
         body {
             background-color: var(--bg-dark);
             color: var(--primary);
@@ -75,7 +75,7 @@
             100% { opacity: 0.98; }
         }
 
-        /* === LAYOUT === */
+        
         .terminal-container {
             background-color: var(--bg-panel);
             border: var(--border-style);
@@ -111,7 +111,7 @@
             letter-spacing: 2px;
         }
 
-        /* === SYSTEM LOG === */
+       
         .sys-log {
             height: 50px;
             border: 1px solid var(--primary-dim);
@@ -126,7 +126,7 @@
         }
         .log-entry { margin: 2px 0; opacity: 0.8; }
 
-        /* === PLAYER UI === */
+        
         .now-playing-wrapper {
             display: flex;
             justify-content: space-between;
@@ -153,7 +153,7 @@
         .progress-container { background-color: rgba(0,0,0,0.5); border: 1px solid var(--primary); height: 15px; width: 100%; cursor: pointer; margin-bottom: 15px; }
         .progress-bar { background-color: var(--primary); height: 100%; width: 0%; }
 
-        /* === CONTROLS === */
+        
         .controls-row {
             display: flex;
             justify-content: space-between;
@@ -174,7 +174,7 @@
         #theme-btn { background: transparent; color: var(--primary); border: 1px dashed var(--primary); padding: 5px 10px; font-family: inherit; cursor: pointer;}
         #theme-btn:hover { background: var(--primary); color: var(--bg-dark); }
 
-        /* === QUEUE === */
+        
         .queue-header { display: flex; justify-content: space-between; border-top: 1px dashed var(--primary); padding-top: 15px; margin-bottom: 10px; }
         #search-bar { background: transparent; border: 1px solid var(--primary-dim); color: var(--primary); font-family: inherit; padding: 5px; width: 50%; outline: none;}
         #search-bar:focus { border-color: var(--primary); }
@@ -184,7 +184,7 @@
         .queue-item:hover { background-color: rgba(255, 255, 255, 0.05); }
         .active-track { background-color: var(--primary); color: var(--bg-dark); font-weight: bold; }
         
-        /* Drag and Drop States */
+        
         .queue-item.dragging {
             opacity: 0.4;
             background-color: var(--primary);
@@ -195,7 +195,7 @@
             padding-top: 6px;
         }
 
-        /* Scrollbar */
+        
         ::-webkit-scrollbar { width: 8px; }
         ::-webkit-scrollbar-track { background: var(--bg-panel); border-left: 1px solid var(--primary-dim); }
         ::-webkit-scrollbar-thumb { background: var(--primary); }
@@ -262,7 +262,7 @@
 <audio id="audio-engine" crossorigin="anonymous"></audio>
 
 <script>
-    /* === SYSTEM VARS === */
+    
     let playlist = [];
     let originalPlaylist = [];
     let trackIndex = parseInt(localStorage.getItem('stev_last_track')) || 0;
@@ -271,7 +271,7 @@
     let isLooping = false;
     let dragStartIndex;
 
-    // DOM Elements
+    
     const audio = document.getElementById("audio-engine");
     const playBtn = document.getElementById("play-btn");
     const prevBtn = document.getElementById("prev-btn");
@@ -288,7 +288,7 @@
     const sysLog = document.getElementById("sys-log");
     const themeBtn = document.getElementById("theme-btn");
 
-    /* === UTILS: LOGGING & CLEANING === */
+    
     function logAction(msg) {
         const entry = document.createElement("div");
         entry.classList.add("log-entry");
@@ -311,7 +311,7 @@
         return `${Math.floor(sec / 60)}:${Math.floor(sec % 60).toString().padStart(2, '0')}`;
     }
 
-    /* === THEME SWITCHER === */
+    
     const themes = ["amber", "green", "cyan"];
     let currentThemeIndex = parseInt(localStorage.getItem("stev_theme")) || 0;
 
@@ -327,7 +327,7 @@
         applyTheme(currentThemeIndex);
     });
 
-    /* === BOOT SEQUENCE & AUDIO CONTEXT === */
+    
     let audioCtx, analyser, dataArray;
     
     initBtn.addEventListener("click", async () => {
@@ -362,32 +362,46 @@
         loadTrack(trackIndex, false);
     });
 
-    /* === CORE LOGIC === */
-    function loadTrack(index, autoPlay = true) {
-        const songName = playlist[index];
-        const fileUrl = `music/${songName}`;
-        
-        audio.src = fileUrl;
+    
+  function loadTrack(index, autoPlay = true) {
+    const songName = playlist[index];
+    audio.src = `music/${encodeURIComponent(songName)}`;
+    audio.load(); 
 
-        const cleanName = cleanFileName(songName);
-        title.innerText = cleanName;
-        
-        localStorage.setItem('stev_last_track', index);
-        renderQueue();
-        updateMediaSession(cleanName);
-        logAction(`MOUNTING: ${cleanName.substring(0, 20)}...`);
+    const cleanName = cleanFileName(songName);
+    title.innerText = cleanName;
 
-        if (autoPlay) playAudio();
-    }
+    localStorage.setItem('stev_last_track', index);
+    renderQueue();
+    updateMediaSession(cleanName);
+    logAction(`MOUNTING: ${cleanName.substring(0, 20)}...`);
 
-    function playAudio() {
-        if(audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
-        audio.play();
+    if (autoPlay) playAudio();
+}
+
+async function playAudio() {
+    try {
+        if (audioCtx && audioCtx.state === 'suspended') {
+            await audioCtx.resume();
+        }
+        await audio.play();
         isPlaying = true;
         playBtn.innerText = "PAUS";
         playBtn.classList.add("btn-active");
-        logAction("PLAYBACK RESUMED");
+    } catch (err) {
+        isPlaying = false;
+        playBtn.innerText = "PLAY";
+        playBtn.classList.remove("btn-active");
+        logAction(`ERR: ${err.name}`);
     }
+}
+
+
+audio.addEventListener("waiting", () => logAction("BUFFERING DATASTREAM..."));
+audio.addEventListener("playing", () => logAction("STREAM LOCKED // PLAYING"));
+audio.addEventListener("error", () => {
+    logAction(`ERR: FAILED TO LOAD TRACK (${audio.error?.code || 'NET'})`);
+});
 
     function pauseAudio() {
         audio.pause();
